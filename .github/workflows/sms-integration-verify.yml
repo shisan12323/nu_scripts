@@ -1,0 +1,100 @@
+name: Actual Nu integration and native repository toolkit
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  installed-nu-module:
+    if: github.actor == 'shisan12323'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS: 'false'
+      SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22.23.5
+      - name: Provision pinned cloud-only Nu vfox and npm runtimes
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nu" "$RUNNER_TEMP/vfox"
+          curl --fail --silent --show-error --location https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
+          echo "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68  $RUNNER_TEMP/nu.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
+          echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
+          curl --fail --silent --show-error --location https://github.com/version-fox/vfox/releases/download/v1.1.0/vfox_1.1.0_linux_x86_64.tar.gz -o "$RUNNER_TEMP/vfox.tgz"
+          echo "3b33c3c468b27bc17aecf0d6d3af24fe49fe204972984904a136a47b402a0ee4  $RUNNER_TEMP/vfox.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/vfox.tgz" -C "$RUNNER_TEMP/vfox"
+          echo "$(dirname "$(find "$RUNNER_TEMP/vfox" -type f -name vfox -print -quit)")" >> "$GITHUB_PATH"
+          npm install --global --prefix "$RUNNER_TEMP/npm-prefix" --ignore-scripts --no-audit --no-fund npm@12.2.2
+          echo "$RUNNER_TEMP/npm-prefix/bin" >> "$GITHUB_PATH"
+      - name: Native installation of the existing real MCP client
+        run: |
+          set -euo pipefail
+          nu --version
+          node --version
+          test "$(npm --version)" = '12.2.2'
+          vfox add --source https://github.com/shisan12323/vfox-socialmediascraper-mcp/releases/download/v0.1.0/vfox-socialmediascraper-mcp_0.1.0.zip
+          vfox install socialmediascraper-mcp@0.1.1
+          vfox exec socialmediascraper-mcp@0.1.1 -- socialmediascraper-mcp-check
+          vfox exec socialmediascraper-mcp@0.1.1 -- sh -c 'command -v socialmediascraper-mcp > "$RUNNER_TEMP/server-path.txt"'
+          server=$(cat "$RUNNER_TEMP/server-path.txt")
+          test -x "$server"
+          echo "SMS_TEST_SERVER=$server" >> "$GITHUB_ENV"
+      - name: Create original module on the native contribution branch
+        run: |
+          set -euo pipefail
+          cp -R ci/sms-module "$RUNNER_TEMP/sms-module"
+          git fetch origin 02ad75c09dc62b27b0f5452ddd57bfd9c977d3bb
+          git checkout -b add-socialmediascraper-offline-module 02ad75c09dc62b27b0f5452ddd57bfd9c977d3bb
+          mkdir -p modules/socialmediascraper/tests
+          cp "$RUNNER_TEMP/sms-module/mod.nu.in" modules/socialmediascraper/mod.nu
+          cp "$RUNNER_TEMP/sms-module/mcp-call.cjs.in" modules/socialmediascraper/mcp-call.cjs
+          cp "$RUNNER_TEMP/sms-module/README.md.in" modules/socialmediascraper/README.md
+          cp "$RUNNER_TEMP/sms-module/test.nu.in" modules/socialmediascraper/tests/test_socialmediascraper.nu
+          python3 - <<'PYTHON'
+          import pathlib,re
+          p=pathlib.Path('modules/README.md');s=p.read_text()
+          assert s.count('  - [system](#system)')==1
+          s=s.replace('  - [system](#system)','  - [socialmediascraper](#socialmediascraper)\n  - [system](#system)',1)
+          pattern=r'(?m)^## (?:\[system\]\([^\n]+\)|system)\s*$'
+          m=re.search(pattern,s);assert m
+          text='## [socialmediascraper](./socialmediascraper/)\n\nOffline search, schema inspection and synthetic request previews through the existing SocialMediaScraper Node stdio MCP client. No paid execution command or provider key; see its README for installation, dated snapshot and cost boundaries.\n\n'
+          s=s[:m.start()]+text+s[m.start():];p.write_text(s)
+          PYTHON
+          git add modules/socialmediascraper modules/README.md
+          git diff --cached --check
+          node --check modules/socialmediascraper/mcp-call.cjs
+      - name: Required actual upstream toolkit and procedural Nu logic tests
+        run: |
+          set -euo pipefail
+          nu --no-config-file -c 'use toolkit.nu; toolkit check pr --and-exit'
+          nu --no-config-file modules/socialmediascraper/tests/test_socialmediascraper.nu
+          echo NUSHELL_NATIVE_TOOLKIT_AND_REAL_CLIENT_LOGIC_OK
+      - name: Native uninstall and contribution commit only after passing
+        run: |
+          set -euo pipefail
+          root=$(dirname "$(dirname "$SMS_TEST_SERVER")")
+          vfox uninstall socialmediascraper-mcp@0.1.1
+          test ! -e "$root"
+          vfox remove --yes socialmediascraper-mcp
+          git config user.name shisan12323
+          git config user.email '175519644+shisan12323@users.noreply.github.com'
+          git diff --cached --name-only > "$RUNNER_TEMP/staged.txt"
+          python3 - <<'PYTHON'
+          import os,pathlib
+          paths=set(pathlib.Path(os.environ['RUNNER_TEMP']+'/staged.txt').read_text().splitlines())
+          allowed={'modules/README.md','modules/socialmediascraper/mod.nu','modules/socialmediascraper/mcp-call.cjs','modules/socialmediascraper/README.md','modules/socialmediascraper/tests/test_socialmediascraper.nu'}
+          assert paths==allowed,paths
+          PYTHON
+          git commit -m 'Add offline SocialMediaScraper MCP commands' -m 'Original Nu integration, native toolkit and real installed-client logic verified on Ubuntu. No paid execution exposed.' -m 'Assisted-by: Codex'
+          git push origin HEAD:refs/heads/add-socialmediascraper-offline-module
+          printf 'NUSHELL_NATIVE_TESTED_COMMIT='
+          git rev-parse HEAD
+          sha256sum modules/socialmediascraper/mod.nu modules/socialmediascraper/mcp-call.cjs
+          echo NUSHELL_NATIVE_UNINSTALL_GIT_PUSH_OK
