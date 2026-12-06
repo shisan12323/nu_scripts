@@ -1,6 +1,6 @@
 # Original MIT native Nu stdio transport; the installed Node server is unchanged.
 # Foreground Nu calls only. Experimental Nu job APIs require the tested Nu version.
-def receive [tag: int, id: int]: nothing -> record {
+def receive [tag: int, id: int] {
     let deadline = (date now) + 15sec
     loop {
         let remaining = $deadline - (date now)
