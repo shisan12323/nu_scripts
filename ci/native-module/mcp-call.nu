@@ -1,0 +1,69 @@
+# Original MIT native Nu stdio transport; the installed Node server is unchanged.
+# Foreground Nu calls only. Experimental Nu job APIs require the tested Nu version.
+def receive [tag: int, id: int]: nothing -> record {
+    let deadline = (date now) + 15sec
+    loop {
+        let remaining = $deadline - (date now)
+        if $remaining <= 0sec { error make --unspanned {msg: "Local MCP reply timed out after 15 seconds"} }
+        let event = job recv --tag $tag --timeout $remaining
+        if $event.kind == "failure" { error make --unspanned {msg: $event.message} }
+        if $event.kind == "done" { error make --unspanned {msg: "MCP process closed before its reply"} }
+        let message = $event.message
+        if ($message.id? == $id) {
+            if $message.error? != null { error make --unspanned {msg: "MCP rejected the protocol request"} }
+            if not ($message.result? | describe | str starts-with "record") { error make --unspanned {msg: "MCP response result must be a record"} }
+            return $message.result
+        }
+    }
+}
+
+export def call-offline [server: string, tool: string, json: string]: nothing -> record {
+    if $tool not-in [search_operations inspect_operation preview_request] {
+        error make --unspanned {msg: "Only search_operations, inspect_operation and preview_request are allowed"}
+    }
+    if $nu.os-info.name != "linux" { error make --unspanned {msg: "This integration version supports Linux only"} }
+    if ($server | str length) == 0 or ($server | str length) > 4096 { error make --unspanned {msg: "Pass a trusted installed server executable"} }
+    let arguments = try { $json | from json } catch { error make --unspanned {msg: "Arguments must be valid JSON"} }
+    if not ($arguments | describe | str starts-with "record") { error make --unspanned {msg: "Arguments must be a JSON object"} }
+    let path = $env.PATH | str join ":"
+    let input_tag = random int 10000..1000000000
+    let output_tag = $input_tag + 1
+    let worker = job spawn {
+        try {
+            mut total = 0
+            generate {|state|
+                let message = job recv --tag $input_tag --timeout 20sec
+                if $message == null { return {} }
+                {out: ($message | to json --raw), next: 0}
+            } 0 | to text | ^env -i $"PATH=($path)" LANG=C.UTF-8 SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 $server e> /dev/null | bytes at 0..4194304 | lines | each {|line|
+                $total = $total + ($line | encode utf-8 | bytes length) + 1
+                if $total > 4194304 { error make --unspanned {msg: "MCP output exceeded 4MiB"} }
+                if ($line | str trim | is-empty) { return }
+                let message = $line | from json
+                if $message.jsonrpc? != "2.0" { error make --unspanned {msg: "MCP stdout was not JSON-RPC"} }
+                {kind: "response", message: $message} | job send 0 --tag $output_tag
+            } | ignore
+            {kind: "done", exit_code: $env.LAST_EXIT_CODE} | job send 0 --tag $output_tag
+        } catch {|error|
+            {kind: "failure", message: $error.msg} | job send 0 --tag $output_tag
+        }
+    }
+    try {
+        {jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "socialmediascraper-nushell-bridge", version: "0.2.0"}}} | job send $worker --tag $input_tag
+        let hello = receive $output_tag 1
+        if $hello.serverInfo?.name? != "socialmediascraper-mcp" or $hello.serverInfo?.version? != "0.1.0" { error make --unspanned {msg: "Expected fixed SocialMediaScraper client serverInfo 0.1.0"} }
+        {jsonrpc: "2.0", method: "notifications/initialized"} | job send $worker --tag $input_tag
+        {jsonrpc: "2.0", id: 2, method: "tools/call", params: {name: $tool, arguments: $arguments}} | job send $worker --tag $input_tag
+        let result = receive $output_tag 2
+        let output = $result.content | where type == "text" | first | get text | from json
+        if $result.isError? == true or $output.ok? != true { error make --unspanned {msg: "Offline MCP tool rejected the input"} }
+        if $output.request_sent? != false { error make --unspanned {msg: "Expected offline request_sent=false"} }
+        null | job send $worker --tag $input_tag
+        let closed = job recv --tag $output_tag --timeout 2sec
+        if $closed.kind != "done" or $closed.exit_code != 0 { error make --unspanned {msg: "Installed MCP process did not exit cleanly"} }
+        $output
+    } catch {|error|
+        try { job kill $worker }
+        error make --unspanned {msg: $error.msg}
+    }
+}
