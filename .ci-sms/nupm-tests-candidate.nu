@@ -365,6 +365,7 @@ def git-revision-fixture [] {
     do {
         cd $source
         git init --initial-branch=main | ignore
+        git remote add origin $source
         {name: revision_fixture, type: module, version: "0.0.1", description: "Local test fixture", license: MIT}
         | to nuon | save nupm.nuon
         mkdir revision_fixture
