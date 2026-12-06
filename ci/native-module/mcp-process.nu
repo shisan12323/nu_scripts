@@ -1,8 +1,8 @@
 # MIT: native Nu child-process status relay, never a second MCP implementation.
 def main [server: string, status_file: string] {
     let status = try {
-        let result = (^$server o> /dev/stdout e> /dev/null | complete)
-        {code: $result.exit_code, source: "complete"}
+        ^$server o> /dev/stdout e> /dev/null
+        {code: 0, source: "completed"}
     } catch {|error|
         {code: ($error.exit_code? | default 1), source: "error", message: $error.msg}
     }
