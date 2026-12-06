@@ -96,11 +96,12 @@ export def install-from-local-registry [] {
         $env.NUPM_GIT_CLONE_ARGS = [
             "--reference-if-able"
             ($DIRNAME | path join ".." | path expand)
-            "--revision"
-            (git rev-parse HEAD)
         ]
 
+        # The registry requests main; do not override it with a detached clone.
         nupm install spam_git
+        assert installed [modules spam_git]
+        assert installed [scripts script.nu]
     }
 }
 

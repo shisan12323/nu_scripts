@@ -277,7 +277,7 @@ def git-clone [
         do {
             cd $directory
             try {
-                git checkout $revision
+                git checkout $revision | ignore
             } catch {
                 throw-error $'Error checking out revision ($revision)'
             }
