@@ -6,7 +6,7 @@ Original MIT Nu commands that call an **already installed** [SocialMediaScraper]
 
 Linux, Node>=20, Nu0.117.0 (the tested version; older Nu is not verified), and the trusted existing MCP client executable on PATH (or pass `--server-command /absolute/path/to/socialmediascraper-mcp`). Only Linux will be tested/supported by this integration version. No API key is accepted or required. Client archive0.1.1/protocol serverInfo0.1.0 and its dated197-operation catalog are the fixed target.
 
-One actual installation route for the existing client is the [public vfox plugin](https://github.com/shisan12323/vfox-socialmediascraper-mcp/releases/tag/v0.1.0). Its own registry request is separate; use the explicit release URL, initialize vfox normally, and install version0.1.1. No assumption is made that any short-name index is available. This module does not install Node, vfox, a client or dependencies automatically.
+One actual installation route for the existing client is the [public vfox plugin](https://github.com/shisan12323/vfox-socialmediascraper-mcp/releases/tag/v0.1.2). Its own registry request is separate; use the explicit release URL, initialize vfox normally, and install version0.1.1. No assumption is made that any short-name index is available. This module does not install Node, vfox, a client or dependencies automatically.
 
 ## Load and use
 
