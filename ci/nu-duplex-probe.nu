@@ -2,11 +2,11 @@ use std/assert
 # Test-only echo peer; production transport must remain Nushell, not embedded JS.
 let peer = 'const r=require("node:readline").createInterface({input:process.stdin});r.on("line",l=>{let v=JSON.parse(l);console.log(JSON.stringify({id:v.id,result:v.method}));});'
 let worker = job spawn {
-    generate {||
+    generate {|state|
         let message = job recv --tag 6101 --timeout 5sec
         if $message == null { return {} }
-        {out: ($message | to json --raw), next: null}
-    } | to text | ^node -e $peer | lines | each {|line|
+        {out: ($message | to json --raw), next: 0}
+    } 0 | to text | ^node -e $peer | lines | each {|line|
         ($line | from json) | job send 0 --tag 6102
     } | ignore
 }
