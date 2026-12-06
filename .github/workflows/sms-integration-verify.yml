@@ -25,6 +25,7 @@ jobs:
           echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
       - name: Isolated Nu relay exit-code controls
         run: |
+          set +e
           set -uo pipefail
           nu --no-config-file ci/native-module/mcp-process.nu /usr/bin/true "$RUNNER_TEMP/status-true.json"
           true_code=$?
