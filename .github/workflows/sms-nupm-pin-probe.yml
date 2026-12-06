@@ -1,4 +1,4 @@
-name: Native nupm Git pin compatibility probe
+name: Native nupm cross-platform compatibility checks
 on:
   push:
     branches: [verify-nupm-manager-pin]
@@ -6,44 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
-  pinned-local-fixture:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
+  upstream-native:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - version: "0.114.0"
-            sha: "3896777ebf3678f6d41736a5e995ba8360b338eb73c713254fc024e08ec72289"
-          - version: "0.117.0"
-            sha: "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68"
+        platform: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Exact official Nu runtime, cloud only
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/nu"
-          curl --fail --silent --show-error --location --max-time 60 https://github.com/nushell/nushell/releases/download/${{ matrix.version }}/nu-${{ matrix.version }}-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
-          echo "${{ matrix.sha }}  $RUNNER_TEMP/nu.tgz" | sha256sum -c
-          tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
-          echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
-      - name: Fetch exact public package-manager source then apply exact candidate source
+      - uses: hustcer/setup-nu@v3.10
+        with:
+          version: "0.114.0"
+      - name: Exact source and byte-identical validated production/test files
+        shell: bash
         run: |
           set -euo pipefail
           git clone https://github.com/nushell/nupm.git .ci-sms/nupm-upstream
           git -C .ci-sms/nupm-upstream checkout 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
           test "$(git -C .ci-sms/nupm-upstream rev-parse HEAD)" = 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
-      - name: Apply candidate and test the actual exported regression tests
-        run: |
-          set -euo pipefail
           cp .ci-sms/nupm-install-candidate.nu .ci-sms/nupm-upstream/nupm/install.nu
           cp .ci-sms/nupm-tests-candidate.nu .ci-sms/nupm-upstream/tests/mod.nu
-          cd .ci-sms/nupm-upstream
-          nu --no-config-file --commands 'use nupm/; nupm test git-revision --show-stdout'
-      - name: Actual local-registry and distinct-commit installation fixture
-        run: python3 .ci-sms/nupm-manager-probe.py
-      - name: Original full package-manager suite including new tests
+          python -c "import hashlib,pathlib; p=pathlib.Path('.ci-sms/nupm-upstream'); assert hashlib.sha256((p/'nupm/install.nu').read_bytes()).hexdigest()=='ef7547396778e52cc10fe0ea2a000d9e9e2329d61a3ce680cd7f38cdf66a24e2'; assert hashlib.sha256((p/'tests/mod.nu').read_bytes()).hexdigest()=='ec5c721d4ffb499dc22e8def85c89065cb17d94376184a96d9fa8dd9d0a0997d'"
+      - name: Original full package-manager suite including new regressions
         working-directory: .ci-sms/nupm-upstream
-        run: nu --no-config-file --commands 'use nupm/; nupm test'
+        shell: nu {0}
+        run: |
+          version
+          nu --no-config-file --commands 'use nupm/; nupm test'
