@@ -8,7 +8,15 @@ permissions:
 jobs:
   pinned-local-fixture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "0.114.0"
+            sha: "3896777ebf3678f6d41736a5e995ba8360b338eb73c713254fc024e08ec72289"
+          - version: "0.117.0"
+            sha: "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -17,15 +25,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/nu"
-          curl --fail --silent --show-error --location --max-time 60 https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
-          echo "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68  $RUNNER_TEMP/nu.tgz" | sha256sum -c
+          curl --fail --silent --show-error --location --max-time 60 https://github.com/nushell/nushell/releases/download/${{ matrix.version }}/nu-${{ matrix.version }}-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
+          echo "${{ matrix.sha }}  $RUNNER_TEMP/nu.tgz" | sha256sum -c
           tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
           echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
-      - name: Fetch exact public package-manager source without patching it
+      - name: Fetch exact public package-manager source then apply exact candidate source
         run: |
           set -euo pipefail
           git clone https://github.com/nushell/nupm.git .ci-sms/nupm-upstream
           git -C .ci-sms/nupm-upstream checkout 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
           test "$(git -C .ci-sms/nupm-upstream rev-parse HEAD)" = 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
+      - name: Apply candidate and test the actual exported regression tests
+        run: |
+          set -euo pipefail
+          cp .ci-sms/nupm-install-candidate.nu .ci-sms/nupm-upstream/nupm/install.nu
+          cp .ci-sms/nupm-tests-candidate.nu .ci-sms/nupm-upstream/tests/mod.nu
+          cd .ci-sms/nupm-upstream
+          nu --no-config-file --commands 'use nupm/; nupm test git-revision --show-stdout'
       - name: Actual local-registry and distinct-commit installation fixture
         run: python3 .ci-sms/nupm-manager-probe.py
+      - name: Original full package-manager suite including new tests
+        working-directory: .ci-sms/nupm-upstream
+        run: nu --no-config-file --commands 'use nupm/; nupm test'
