@@ -10,7 +10,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [windows-latest]
+        include:
+          - platform: ubuntu-24.04
+            nu: "0.114.0"
+          - platform: ubuntu-24.04
+            nu: "0.117.0"
+          - platform: windows-latest
+            nu: "0.114.0"
+          - platform: macos-latest
+            nu: "0.114.0"
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 10
     steps:
@@ -19,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: hustcer/setup-nu@v3.10
         with:
-          version: "0.114.0"
+          version: ${{ matrix.nu }}
       - name: Exact source and byte-identical validated production/test files
         shell: bash
         run: |
@@ -30,7 +38,7 @@ jobs:
           python - <<'PYTHON'
           import hashlib,pathlib,subprocess,json
           root=pathlib.Path('.ci-sms/nupm-upstream')
-          for src,dst,expected in [('.ci-sms/nupm-install-candidate.nu','nupm/install.nu','ef7547396778e52cc10fe0ea2a000d9e9e2329d61a3ce680cd7f38cdf66a24e2'),('.ci-sms/nupm-tests-candidate.nu','tests/mod.nu','ec5c721d4ffb499dc22e8def85c89065cb17d94376184a96d9fa8dd9d0a0997d')]:
+          for src,dst,expected in [('.ci-sms/nupm-install-candidate.nu','nupm/install.nu','ef7547396778e52cc10fe0ea2a000d9e9e2329d61a3ce680cd7f38cdf66a24e2'),('.ci-sms/nupm-tests-candidate.nu','tests/mod.nu','4c556b041e626fb0fdb2a20aa3fa07220d8ffb95a09688ec3169cffd30667416')]:
               worktree=pathlib.Path(src).read_bytes()
               blob=subprocess.check_output(['git','show','HEAD:'+src])
               assert hashlib.sha256(blob).hexdigest()==expected
