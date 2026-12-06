@@ -1,12 +1,11 @@
 # MIT: native Nu child-process status relay, never a second MCP implementation.
-# stdout goes straight to the parent's pipe; only the numeric exit status is saved.
 def main [server: string, status_file: string] {
-    let code = try {
+    let status = try {
         let result = (^$server o> /dev/stdout e> /dev/null | complete)
-        $result.exit_code
+        {code: $result.exit_code, source: "complete"}
     } catch {|error|
-        $error.exit_code? | default 1
+        {code: ($error.exit_code? | default 1), source: "error", message: $error.msg}
     }
-    $code | into string | save --force $status_file
-    exit $code
+    $status | to json --raw | save --force $status_file
+    exit $status.code
 }

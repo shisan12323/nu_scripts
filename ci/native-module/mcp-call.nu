@@ -48,7 +48,7 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
                 if $message.jsonrpc? != "2.0" { error make --unspanned {msg: "MCP stdout was not JSON-RPC"} }
                 {kind: "response", message: $message} | job send 0 --tag $output_tag
             }
-            {kind: "done", exit_code: (open --raw $status_file | into int)} | job send 0 --tag $output_tag
+            {kind: "done", exit_code: (open --raw $status_file | from json | get code), status: (open --raw $status_file | from json)} | job send 0 --tag $output_tag
         } catch {|error|
             {kind: "failure", message: $error.msg} | job send 0 --tag $output_tag
         }
