@@ -60,7 +60,7 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
         if $output.request_sent? != false { error make --unspanned {msg: "Expected offline request_sent=false"} }
         null | job send $worker --tag $input_tag
         let closed = job recv --tag $output_tag --timeout 2sec
-        if $closed.kind != "done" or $closed.exit_code != 0 { error make --unspanned {msg: "Installed MCP process did not exit cleanly"} }
+        if $closed.kind != "done" or $closed.exit_code != 0 { error make --unspanned {msg: $"Installed MCP process did not exit cleanly: ($closed | to json --raw)"} }
         $output
     } catch {|error|
         try { job kill $worker }
