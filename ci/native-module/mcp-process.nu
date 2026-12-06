@@ -2,8 +2,8 @@
 # stdout goes straight to the parent's pipe; only the numeric exit status is saved.
 def main [server: string, status_file: string] {
     let code = try {
-        ^$server o> /dev/stdout
-        $env.LAST_EXIT_CODE
+        let result = (^$server o> /dev/stdout e> /dev/null | complete)
+        $result.exit_code
     } catch {|error|
         $error.exit_code? | default 1
     }
