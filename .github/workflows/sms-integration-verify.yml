@@ -52,5 +52,36 @@ jobs:
           nu --version
           nu --no-config-file ci/native-module/tests/test_socialmediascraper.nu
           cd "$SMS_TEST_CLIENT_ROOT"
-          SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 node smoke.cjs
+          SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 node smoke.cjs "$SMS_TEST_SERVER"
           echo NU_PORT_REAL_CLIENT_AND_ORIGINAL_MCP_SUITE_OK
+      - name: Native transport environment, seven negative peers and child cleanup
+        run: |
+          set -euo pipefail
+          python3 ci/nu-mock-peers.py
+          nu --no-config-file ci/nu-transport-test.nu
+      - name: Exact contribution candidate and required upstream native toolkit
+        run: |
+          set -euo pipefail
+          cp -R ci/native-module "$RUNNER_TEMP/native-candidate"
+          cp ci/nu-module-README.md "$RUNNER_TEMP/native-candidate/README.md"
+          git fetch origin ed3ca4e970bd6e692d16450cae095c8599d4f236
+          git checkout --detach ed3ca4e970bd6e692d16450cae095c8599d4f236
+          cp "$RUNNER_TEMP/native-candidate/mod.nu" modules/socialmediascraper/mod.nu
+          cp "$RUNNER_TEMP/native-candidate/mcp-call.nu" modules/socialmediascraper/mcp-call.nu
+          cp "$RUNNER_TEMP/native-candidate/mcp-process.nu" modules/socialmediascraper/mcp-process.nu
+          cp "$RUNNER_TEMP/native-candidate/README.md" modules/socialmediascraper/README.md
+          cp "$RUNNER_TEMP/native-candidate/tests/test_socialmediascraper.nu" modules/socialmediascraper/tests/test_socialmediascraper.nu
+          rm modules/socialmediascraper/mcp-call.cjs
+          git add modules/socialmediascraper
+          git diff --cached --check
+          nu --no-config-file -c 'use toolkit.nu; toolkit check pr --and-exit'
+          echo NU_NATIVE_PORT_REQUIRED_UPSTREAM_TOOLKIT_OK
+          sha256sum modules/socialmediascraper/mod.nu modules/socialmediascraper/mcp-call.nu modules/socialmediascraper/mcp-process.nu modules/socialmediascraper/tests/test_socialmediascraper.nu
+      - name: Test-only client cleanup
+        run: |
+          set -euo pipefail
+          test "$SMS_TEST_CLIENT_ROOT" = "$RUNNER_TEMP/client"
+          rm -rf -- "$SMS_TEST_CLIENT_ROOT" "$RUNNER_TEMP/nu-peers"
+          test ! -e "$SMS_TEST_CLIENT_ROOT"
+          test -z "$(find /tmp -maxdepth 1 -type d -name 'socialmediascraper-nu.*' -print -quit)"
+          echo NU_NATIVE_PORT_CLIENT_AND_PRIVATE_TRANSPORT_DIRS_REMOVED
