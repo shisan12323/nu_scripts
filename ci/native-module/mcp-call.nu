@@ -1,5 +1,7 @@
 # Original MIT native Nu stdio transport; the installed Node server is unchanged.
 # Foreground Nu calls only. Experimental Nu job APIs require the tested Nu version.
+const PROCESS = (path self | path dirname | path join "mcp-process.nu")
+
 def receive [tag: int, id: int] {
     let deadline = (date now) + 15sec
     loop {
@@ -28,6 +30,9 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
     let path = $env.PATH | str join ":"
     let input_tag = random int 10000..1000000000
     let output_tag = $input_tag + 1
+    let temporary = (^/usr/bin/mktemp -d /tmp/socialmediascraper-nu.XXXXXXXX | str trim)
+    let status_file = $temporary | path join "status"
+    let runner = $nu.current-exe
     let worker = job spawn {
         try {
             mut total = 0
@@ -35,7 +40,7 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
                 let message = job recv --tag $input_tag --timeout 20sec
                 if $message == null { return {} }
                 {out: ($message | to json --raw), next: 0}
-            } 0 | to text | ^env -i $"PATH=($path)" LANG=C.UTF-8 SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 $server e> /dev/null | bytes at 0..4194304 | lines) {
+            } 0 | to text | ^env -i $"PATH=($path)" LANG=C.UTF-8 SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 $runner --no-config-file $PROCESS $server $status_file e> /dev/null | bytes at 0..4194304 | lines) {
                 $total = $total + ($line | encode utf-8 | bytes length) + 1
                 if $total > 4194304 { error make --unspanned {msg: "MCP output exceeded 4MiB"} }
                 if ($line | str trim | is-empty) { continue }
@@ -43,7 +48,7 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
                 if $message.jsonrpc? != "2.0" { error make --unspanned {msg: "MCP stdout was not JSON-RPC"} }
                 {kind: "response", message: $message} | job send 0 --tag $output_tag
             }
-            {kind: "done", exit_code: $env.LAST_EXIT_CODE} | job send 0 --tag $output_tag
+            {kind: "done", exit_code: (open --raw $status_file | into int)} | job send 0 --tag $output_tag
         } catch {|error|
             {kind: "failure", message: $error.msg} | job send 0 --tag $output_tag
         }
@@ -61,9 +66,11 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
         null | job send $worker --tag $input_tag
         let closed = job recv --tag $output_tag --timeout 2sec
         if $closed.kind != "done" or $closed.exit_code != 0 { error make --unspanned {msg: $"Installed MCP process did not exit cleanly: ($closed | to json --raw)"} }
+        rm -r $temporary
         $output
     } catch {|error|
         try { job kill $worker }
+        rm -r $temporary
         error make --unspanned {msg: $error.msg}
     }
 }
