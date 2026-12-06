@@ -28,13 +28,12 @@ assert $bad_limit
 let missing_server = (try { socialmediascraper search --server-command "/does-not-exist-socialmediascraper" | ignore; false } catch { true })
 assert $missing_server
 
-# Direct bridge entry still cannot call the paid tool, even with affirmative data.
-const BRIDGE = (path self | path dirname | path join ".." "mcp-call.cjs")
-let blocked = (^node $BRIDGE $server "execute_request" '{"confirm_paid_request":true}' | complete)
-assert equal $blocked.exit_code 1
-assert ($blocked.stderr | str contains "Only search_operations")
-let bad_json = (^node $BRIDGE $server "search_operations" "[" | complete)
-assert equal $bad_json.exit_code 1
-assert ($bad_json.stderr | str contains "valid JSON")
-
-print "NUSHELL_SOCIALMEDIASCRAPER_NATIVE_INTEGRATION_OK providerKeys=0 paidCalls=0"
+# Native transport entry rejects paid tools and malformed JSON before spawning.
+use ../mcp-call.nu call-offline
+let blocked = (try { call-offline $server "execute_request" '{"confirm_paid_request":true}' | ignore; false } catch {|e| $e.msg | str contains "Only search_operations" })
+assert $blocked
+let bad_json = (try { call-offline $server "search_operations" "[" | ignore; false } catch {|e| $e.msg | str contains "valid JSON" })
+assert $bad_json
+let bad_object = (try { call-offline $server "search_operations" "[]" | ignore; false } catch {|e| $e.msg | str contains "JSON object" })
+assert $bad_object
+print "NUSHELL_NATIVE_NU_TRANSPORT_REAL_CLIENT_OK providerKeys=0 paidCalls=0"

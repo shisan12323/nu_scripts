@@ -1,14 +1,10 @@
 # Offline Nushell access to the existing SocialMediaScraper Node stdio MCP client.
 # Node >=20 and an already installed trusted client executable are required.
 # No provider key, paid execution command, implicit pagination or automatic retry.
-const TRANSPORT = (path self | path dirname | path join "mcp-call.cjs")
+use mcp-call.nu call-offline
 
 def offline-tool [tool: string, arguments: record, server: string]: nothing -> record {
-    let response = (^node $TRANSPORT $server $tool ($arguments | to json --raw) | complete)
-    if $response.exit_code != 0 {
-        error make --unspanned {msg: ($response.stderr | str trim)}
-    }
-    $response.stdout | from json
+    call-offline $server $tool ($arguments | to json --raw)
 }
 
 # Search the dated catalog. Returned records are metadata, not live data.
