@@ -1,0 +1,31 @@
+name: Native nupm Git pin compatibility probe
+on:
+  push:
+    branches: [verify-nupm-manager-pin]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pinned-local-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exact official Nu runtime, cloud only
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/nu"
+          curl --fail --silent --show-error --location --max-time 60 https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
+          echo "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68  $RUNNER_TEMP/nu.tgz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
+          echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
+      - name: Fetch exact public package-manager source without patching it
+        run: |
+          set -euo pipefail
+          git clone https://github.com/nushell/nupm.git .ci-sms/nupm-upstream
+          git -C .ci-sms/nupm-upstream checkout 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
+          test "$(git -C .ci-sms/nupm-upstream rev-parse HEAD)" = 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
+      - name: Actual local-registry and distinct-commit installation fixture
+        run: python3 .ci-sms/nupm-manager-probe.py
