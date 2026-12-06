@@ -377,7 +377,9 @@ def git-revision-fixture [] {
         "B" | save --force revision_fixture/marker.txt
         git add . | ignore
         git -c user.name="Nupm test fixture" -c user.email="fixture@example.invalid" commit -m "Fixture B" | ignore
-        {source: $source, revision: $revision, head: (git rev-parse HEAD | str trim)}
+        let normalized = $source | str replace --all '\' '/'
+        let url = "file://" + (if ($normalized | str starts-with '/') { $normalized } else { '/' + $normalized })
+        {source: $source, url: $url, revision: $revision, head: (git rev-parse HEAD | str trim)}
     }
 }
 
@@ -386,7 +388,7 @@ def publish-revision-fixture [fixture: record, revision: string] {
     touch $registry
     do {
         cd $fixture.source
-        nupm publish $registry --git --info {url: $fixture.source, revision: $revision} --path "." --save
+        nupm publish $registry --git --info {url: $fixture.url, revision: $revision} --path "." --save
     }
     $registry
 }
