@@ -31,18 +31,18 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
     let worker = job spawn {
         try {
             mut total = 0
-            generate {|state|
+            for line in (generate {|state|
                 let message = job recv --tag $input_tag --timeout 20sec
                 if $message == null { return {} }
                 {out: ($message | to json --raw), next: 0}
-            } 0 | to text | ^env -i $"PATH=($path)" LANG=C.UTF-8 SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 $server e> /dev/null | bytes at 0..4194304 | lines | each {|line|
+            } 0 | to text | ^env -i $"PATH=($path)" LANG=C.UTF-8 SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS=false SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD=0 $server e> /dev/null | bytes at 0..4194304 | lines) {
                 $total = $total + ($line | encode utf-8 | bytes length) + 1
                 if $total > 4194304 { error make --unspanned {msg: "MCP output exceeded 4MiB"} }
-                if ($line | str trim | is-empty) { return }
+                if ($line | str trim | is-empty) { continue }
                 let message = $line | from json
                 if $message.jsonrpc? != "2.0" { error make --unspanned {msg: "MCP stdout was not JSON-RPC"} }
                 {kind: "response", message: $message} | job send 0 --tag $output_tag
-            } | ignore
+            }
             {kind: "done", exit_code: $env.LAST_EXIT_CODE} | job send 0 --tag $output_tag
         } catch {|error|
             {kind: "failure", message: $error.msg} | job send 0 --tag $output_tag
