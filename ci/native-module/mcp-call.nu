@@ -19,6 +19,33 @@ def receive [tag: int, id: int] {
     }
 }
 
+# Stop only children of our exact private relay process, then let it reap them.
+def stop-transport [worker: int, tag: int, temporary: string] {
+    try { null | job send $worker --tag $tag }
+    let pid_file = $temporary | path join "runner.pid"
+    let status_file = $temporary | path join "status"
+    sleep 50ms
+    if ($pid_file | path exists) and not ($status_file | path exists) {
+        let relay = open --raw $pid_file | into int
+        let matches = ps --long | where pid == $relay and ppid == $nu.pid
+        let command_file = $"/proc/($relay)/cmdline"
+        if ($matches | length) == 1 and ($command_file | path exists) {
+            let command = open --raw $command_file
+            if ($command | str contains $status_file) and ($command | str contains "mcp-process.nu") {
+                for child in (ps --long | where ppid == $relay) { try { kill $child.pid } }
+                let deadline = (date now) + 2sec
+                while not ($status_file | path exists) and (date now) < $deadline { sleep 20ms }
+                if not ($status_file | path exists) {
+                    for child in (ps --long | where ppid == $relay) { try { kill --force $child.pid } }
+                    let final_deadline = (date now) + 2sec
+                    while not ($status_file | path exists) and (date now) < $final_deadline { sleep 20ms }
+                }
+            }
+        }
+    }
+    try { job kill $worker }
+}
+
 export def call-offline [server: string, tool: string, json: string]: nothing -> record {
     if $tool not-in [search_operations inspect_operation preview_request] {
         error make --unspanned {msg: "Only search_operations, inspect_operation and preview_request are allowed"}
@@ -51,6 +78,7 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
             {kind: "done", exit_code: (open --raw $status_file | from json | get code), status: (open --raw $status_file | from json)} | job send 0 --tag $output_tag
         } catch {|error|
             {kind: "failure", message: $error.msg} | job send 0 --tag $output_tag
+            sleep 5sec
         }
     }
     try {
@@ -69,7 +97,7 @@ export def call-offline [server: string, tool: string, json: string]: nothing ->
         rm -r $temporary
         $output
     } catch {|error|
-        try { job kill $worker }
+        stop-transport $worker $input_tag $temporary
         rm -r $temporary
         error make --unspanned {msg: $error.msg}
     }
