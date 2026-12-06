@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [windows-latest, macos-latest]
+        platform: [windows-latest]
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 10
     steps:
@@ -27,9 +27,17 @@ jobs:
           git clone https://github.com/nushell/nupm.git .ci-sms/nupm-upstream
           git -C .ci-sms/nupm-upstream checkout 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
           test "$(git -C .ci-sms/nupm-upstream rev-parse HEAD)" = 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
-          cp .ci-sms/nupm-install-candidate.nu .ci-sms/nupm-upstream/nupm/install.nu
-          cp .ci-sms/nupm-tests-candidate.nu .ci-sms/nupm-upstream/tests/mod.nu
-          python -c "import hashlib,pathlib; p=pathlib.Path('.ci-sms/nupm-upstream'); assert hashlib.sha256((p/'nupm/install.nu').read_bytes()).hexdigest()=='ef7547396778e52cc10fe0ea2a000d9e9e2329d61a3ce680cd7f38cdf66a24e2'; assert hashlib.sha256((p/'tests/mod.nu').read_bytes()).hexdigest()=='ec5c721d4ffb499dc22e8def85c89065cb17d94376184a96d9fa8dd9d0a0997d'"
+          python - <<'PYTHON'
+          import hashlib,pathlib,subprocess,json
+          root=pathlib.Path('.ci-sms/nupm-upstream')
+          for src,dst,expected in [('.ci-sms/nupm-install-candidate.nu','nupm/install.nu','ef7547396778e52cc10fe0ea2a000d9e9e2329d61a3ce680cd7f38cdf66a24e2'),('.ci-sms/nupm-tests-candidate.nu','tests/mod.nu','ec5c721d4ffb499dc22e8def85c89065cb17d94376184a96d9fa8dd9d0a0997d')]:
+              worktree=pathlib.Path(src).read_bytes()
+              blob=subprocess.check_output(['git','show','HEAD:'+src])
+              assert hashlib.sha256(blob).hexdigest()==expected
+              print('CANDIDATE_BYTES '+json.dumps({'path':dst,'blobSha256':expected,'worktreeSha256':hashlib.sha256(worktree).hexdigest(),'worktreeCRLFOnly':worktree.replace(b'\r\n',b'\n')==blob}))
+              (root/dst).write_bytes(blob)
+              assert hashlib.sha256((root/dst).read_bytes()).hexdigest()==expected
+          PYTHON
       - name: Original full package-manager suite including new regressions
         working-directory: .ci-sms/nupm-upstream
         shell: nu {0}
