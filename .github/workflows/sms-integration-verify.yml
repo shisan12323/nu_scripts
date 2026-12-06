@@ -1,92 +1,24 @@
-name: Actual Nu integration and native repository toolkit
+name: Native Nu duplex feasibility probe
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  installed-nu-module:
+  probe:
     if: github.actor == 'shisan12323'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS: 'false'
-      SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD: '0'
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
-          persist-credentials: true
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 22.23.5
-      - name: Provision pinned cloud-only Nu and Node runtimes
+          persist-credentials: false
+      - name: Fetch fixed official Nu runtime, cloud only
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/nu"
-          curl --fail --silent --show-error --location https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
+          mkdir "$RUNNER_TEMP/nu"
+          curl --fail --silent --show-error --location --max-time 60 https://github.com/nushell/nushell/releases/download/0.117.0/nu-0.117.0-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/nu.tgz"
           echo "33b907da92b0e80bd10fea9fa0e8a1624cabfebd89ee2568e365da3c492ffc68  $RUNNER_TEMP/nu.tgz" | sha256sum -c
           tar -xzf "$RUNNER_TEMP/nu.tgz" -C "$RUNNER_TEMP/nu"
           echo "$(dirname "$(find "$RUNNER_TEMP/nu" -type f -name nu -print -quit)")" >> "$GITHUB_PATH"
-      - name: Create original module on the native contribution branch
-        run: |
-          set -euo pipefail
-          cp -R ci/sms-module "$RUNNER_TEMP/sms-module"
-          cp ci/sms-install-client.sh.in "$RUNNER_TEMP/install-client.sh"
-          cp ci/sms-verify-client.cjs.in "$RUNNER_TEMP/verify-client.cjs"
-          git fetch origin 02ad75c09dc62b27b0f5452ddd57bfd9c977d3bb
-          git checkout -b add-socialmediascraper-offline-module 02ad75c09dc62b27b0f5452ddd57bfd9c977d3bb
-          mkdir -p modules/socialmediascraper/tests
-          cp "$RUNNER_TEMP/sms-module/mod.nu.in" modules/socialmediascraper/mod.nu
-          cp "$RUNNER_TEMP/sms-module/mcp-call.cjs.in" modules/socialmediascraper/mcp-call.cjs
-          cp "$RUNNER_TEMP/sms-module/README.md.in" modules/socialmediascraper/README.md
-          cp "$RUNNER_TEMP/sms-module/test.nu.in" modules/socialmediascraper/tests/test_socialmediascraper.nu
-          python3 - <<'PYTHON'
-          import pathlib,re
-          p=pathlib.Path('modules/README.md');s=p.read_text()
-          assert s.count('  - [system](#system)')==1
-          s=s.replace('  - [system](#system)','  - [socialmediascraper](#socialmediascraper)\n  - [system](#system)',1)
-          pattern=r'(?m)^## (?:\[system\]\([^\n]+\)|system)\s*$'
-          m=re.search(pattern,s);assert m
-          text='## [socialmediascraper](./socialmediascraper/)\n\nOffline search, schema inspection and synthetic request previews through the existing SocialMediaScraper Node stdio MCP client. No paid execution command or provider key; see its README for installation, dated snapshot and cost boundaries.\n\n'
-          s=s[:m.start()]+text+s[m.start():];p.write_text(s)
-          PYTHON
-          git add modules/socialmediascraper modules/README.md
-          git diff --cached --check
-          node --check modules/socialmediascraper/mcp-call.cjs
-      - name: Required native upstream toolkit before dependency networking
-        run: |
-          set -euo pipefail
-          nu --version
-          node --version
-          npm --version
-          nu --no-config-file -c 'use toolkit.nu; toolkit check pr --and-exit'
-          echo NUSHELL_REQUIRED_NATIVE_TOOLKIT_OK
-      - name: Install exact existing client from original resources and immutable lock
-        run: bash "$RUNNER_TEMP/install-client.sh"
-      - name: Actual procedural Nu tests against the installed client
-        run: |
-          set -euo pipefail
-          nu --no-config-file modules/socialmediascraper/tests/test_socialmediascraper.nu
-          echo NUSHELL_NATIVE_TOOLKIT_AND_REAL_CLIENT_LOGIC_OK
-      - name: Clean test-only client and native contribution commit after passing
-        run: |
-          set -euo pipefail
-          test "$SMS_TEST_CLIENT_ROOT" = "$RUNNER_TEMP/sms-client"
-          rm -rf -- "$SMS_TEST_CLIENT_ROOT"
-          test ! -e "$SMS_TEST_SERVER"
-          echo NUSHELL_TEMP_CLIENT_CLEANUP_OK
-          git config user.name shisan12323
-          git config user.email '175519644+shisan12323@users.noreply.github.com'
-          git diff --cached --name-only > "$RUNNER_TEMP/staged.txt"
-          python3 - <<'PYTHON'
-          import os,pathlib
-          paths=set(pathlib.Path(os.environ['RUNNER_TEMP']+'/staged.txt').read_text().splitlines())
-          allowed={'modules/README.md','modules/socialmediascraper/mod.nu','modules/socialmediascraper/mcp-call.cjs','modules/socialmediascraper/README.md','modules/socialmediascraper/tests/test_socialmediascraper.nu'}
-          assert paths==allowed,paths
-          PYTHON
-          git commit -m 'Add offline SocialMediaScraper MCP commands' -m 'Original Nu integration, native toolkit and real installed-client logic verified on Ubuntu. No paid execution exposed.' -m 'Assisted-by: Codex'
-          git push origin HEAD:refs/heads/add-socialmediascraper-offline-module
-          printf 'NUSHELL_NATIVE_TESTED_COMMIT='
-          git rev-parse HEAD
-          sha256sum modules/socialmediascraper/mod.nu modules/socialmediascraper/mcp-call.cjs
-          echo NUSHELL_NATIVE_CLIENT_CLEANUP_GIT_PUSH_OK
+      - name: Real sequential duplex probe, no provider calls
+        run: nu --no-config-file ci/nu-duplex-probe.nu
