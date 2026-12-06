@@ -28,6 +28,45 @@ socialmediascraper preview tiktok_profile {handle: "synthetic_nu"} --request-cou
 
 Use [the 20 scenario guides](https://github.com/aistudio12/socialmediascraper-mcp/blob/724ae6103d7f12b5212e3e60ad5399f2b64fd36e/docs/skills/index.md) for more source-specific parameters and constraints. The module does not hardcode a second endpoint catalog or claim to synchronize the dated197 snapshot with today's provider API.
 
+## Optional experimental nupm path installation
+
+The direct `use mod.nu *` route above remains available. The current nupm project explicitly labels itself experimental and not intended for serious use. The following disposable review recipe packages **the same existing module bytes** for a normal local `nupm install --path`; it does not register a package, invent another SDK, install the Node client, or change any user profile. `0.0.0-local` is staging metadata only, not a released module version.
+
+Start in a new review directory. Run these preparation commands as one separate Nu block, then wait for them to finish before the next block; Nu resolves `use` paths while parsing, so do not combine all three blocks into one script:
+
+```nu
+^git clone --filter=blob:none --no-checkout https://github.com/shisan12323/nu_scripts sms-nu-source
+^git -C sms-nu-source checkout --detach 17db395f486083fba97e8d07c427a3f4c46dbe6a
+^git clone --filter=blob:none --no-checkout https://github.com/nushell/nupm sms-nupm-source
+^git -C sms-nupm-source checkout --detach 9a28419bf91aadc58999d83e0f6ef8d9dbfa7d9f
+mkdir sms-nupm-staging
+cp --recursive sms-nu-source/modules/socialmediascraper sms-nupm-staging/socialmediascraper
+cp sms-nu-source/LICENSE sms-nupm-staging/socialmediascraper/LICENSE
+{name: socialmediascraper, type: module, version: "0.0.0-local", description: "Local review of existing offline Nu module", license: MIT} | to nuon | save sms-nupm-staging/nupm.nuon
+```
+
+Review those pinned sources first. In the next Nu block, use a dedicated installation directory for this review session, rather than your normal package directory:
+
+```nu
+$env.NUPM_HOME = ($env.PWD | path join "socialmediascraper-nupm-home")
+use ./sms-nupm-source/nupm
+nupm install ./sms-nupm-staging --path --no-confirm
+```
+
+In a third block, after installation has completed, load the installed copy and call the already trusted local MCP executable:
+
+```nu
+use ./socialmediascraper-nupm-home/modules/socialmediascraper *
+socialmediascraper search "profile" --limit 3
+socialmediascraper preview tiktok_profile {handle: "synthetic_nupm"}
+```
+
+Pass `--server-command /absolute/path/to/your/trusted/client` if that existing executable is not on PATH. These calls return dated catalog metadata or a labelled synthetic request plan with `request_sent: false`, never real user data. Native nupm rejects a second installation without `--force`; preserve that guard rather than overwriting a reviewed copy by default.
+
+[Actual public path-install verification](https://github.com/shisan12323/gh-socialmediascraper/actions/runs/47634930978), test source `7aca5607cb1ee7468564da72bc99629d6e00f90c`, passed on Ubuntu24.04 x86-64, Nu0.117.0 and Node22.23.5. It used the exact module commit and nupm commit above. All staged module bytes were preserved through native installation, and the existing18 Nu assertions passed against the **installed** relative-helper layout. Duplicate installation and a manifest missing its named module were rejected, installed source and an unrelated sentinel module remained intact, and only the test-owned installed copy was removed afterward. The entire installation/runtime phase ran nonroot with no external network interface, including Unicode and space-containing package paths. These are original assertions rerun after installation, not18 new product features or other-platform validation. The first attempt failed before installation because the Python test harness emitted JSON-style Unicode escapes into Nu source; the corrected run retained the same Unicode fixture and all assertions.
+
+This nupm version has **no native uninstall command**. To remove this disposable example, review the path and remove only `./socialmediascraper-nupm-home/modules/socialmediascraper` that you created. Close the review Nu session to discard its temporary environment setting. Do not remove your real package directory, unrelated modules, shared caches or shell configuration. This manual scoped cleanup is not a package-manager uninstall claim. Registry inclusion and upstream PR merge remain unverified. The free MIT module still requires the separately installed client; [paid provider access](https://socialmediascraper.org/docs/) remains a separate disabled-by-default integration and is never enabled by this installation.
+
 ## Scope and costs
 
 Only `search_operations`, `inspect_operation` and `preview_request` are exposed. The native Nu transport rejects `execute_request` before starting a client process. It launches the trusted executable through the standard Linux `env -i` utility, without evaluating a shell command, clears inherited provider credentials/Node preload settings, and explicitly sets paid execution off/process budget0. The handshake, JSON-RPC framing, sequential request/response coordination, bounded output stream and cleanup are implemented in `mcp-call.nu`; no JavaScript helper is bundled in this module. The existing installed Node MCP server remains an explicit prerequisite, unchanged. These experimental Nu job APIs are tested only in normal foreground commands; invoking this module inside `job spawn`/`par-each` is unsupported. It does not perform automatic pagination or retry.
